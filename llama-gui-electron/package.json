@@ -1,0 +1,39 @@
+{
+  "name": "llama-gui",
+  "version": "1.0.0",
+  "description": "llama.cpp GUI for Intel Arc A770 (SYCL)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder",
+    "pack": "electron-builder --dir"
+  },
+  "build": {
+    "appId": "com.llama.gui",
+    "productName": "llama.cpp GUI",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json",
+      "wwwroot/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "../b9670-sycl",
+        "to": "b9670-sycl",
+        "filter": ["*.exe", "*.dll", "*.spv"]
+      }
+    ],
+    "win": {
+      "target": ["portable", "nsis"],
+      "icon": null
+    }
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^25.0.0"
+  }
+}

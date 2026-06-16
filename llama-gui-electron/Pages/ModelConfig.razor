@@ -1,0 +1,181 @@
+@namespace llama_gui.Pages
+@using llama_gui.Services
+
+<div class="config-panel">
+    <div class="config-section">
+        <div class="section-title" @onclick="() => ToggleSection(0)">
+            <span>🖥 GPU 卸载</span>
+            <span class="section-arrow">@(SectionsOpen[0] ? "▾" : "▸")</span>
+        </div>
+        @if (SectionsOpen[0])
+        {
+            <div class="section-body">
+                <label>GPU 层数 <span class="hint">(-ngl)</span>
+                    <input type="range" min="0" max="99" step="1" @bind="Config.GpuLayers" />
+                    <span class="range-val">@Config.GpuLayers</span>
+                </label>
+                <label>主 GPU <span class="hint">(--main-gpu)</span>
+                    <input type="number" min="0" max="8" @bind="Config.MainGpu" />
+                </label>
+                <label>分割模式
+                    <select @bind="Config.SplitMode">
+                        <option value="layer">逐层（流水线）</option>
+                        <option value="row">按行（并行）</option>
+                        <option value="tensor">张量（并行）</option>
+                        <option value="none">单 GPU</option>
+                    </select>
+                </label>
+                <label class="checkbox-label">
+                    <input type="checkbox" @bind="Config.KvOffload" /> KV 缓存卸载
+                </label>
+                <label class="checkbox-label">
+                    <input type="checkbox" @bind="Config.OpOffload" /> 算子卸载
+                </label>
+            </div>
+        }
+    </div>
+
+    <div class="config-section">
+        <div class="section-title" @onclick="() => ToggleSection(1)">
+            <span>📐 上下文</span>
+            <span class="section-arrow">@(SectionsOpen[1] ? "▾" : "▸")</span>
+        </div>
+        @if (SectionsOpen[1])
+        {
+            <div class="section-body">
+                <label>上下文长度 <span class="hint">(-c, 0=自动)</span>
+                    <input type="number" min="0" max="131072" step="1024" @bind="Config.CtxSize" />
+                </label>
+                <label>批次大小 <span class="hint">(-b)</span>
+                    <input type="number" min="64" max="8192" step="64" @bind="Config.BatchSize" />
+                </label>
+                <label>微批次 <span class="hint">(-ub)</span>
+                    <input type="number" min="64" max="2048" step="64" @bind="Config.UbatchSize" />
+                </label>
+                <label>CPU 线程 <span class="hint">(-t)</span>
+                    <input type="number" min="1" max="56" @bind="Config.Threads" />
+                </label>
+                <label>批处理线程 <span class="hint">(-tb)</span>
+                    <input type="number" min="1" max="56" @bind="Config.ThreadsBatch" />
+                </label>
+            </div>
+        }
+    </div>
+
+    <div class="config-section">
+        <div class="section-title" @onclick="() => ToggleSection(2)">
+            <span>⚡ 注意力 & KV 缓存</span>
+            <span class="section-arrow">@(SectionsOpen[2] ? "▾" : "▸")</span>
+        </div>
+        @if (SectionsOpen[2])
+        {
+            <div class="section-body">
+                <label>Flash Attention <span class="hint">(-fa)</span>
+                    <select @bind="Config.FlashAttn">
+                        <option value="auto">自动</option>
+                        <option value="on">开启</option>
+                        <option value="off">关闭</option>
+                    </select>
+                </label>
+                <label>缓存类型 K <span class="hint">(-ctk)</span>
+                    <select @bind="Config.CacheTypeK">
+                        <option value="f16">f16</option>
+                        <option value="q8_0">q8_0（推荐省显存）</option>
+                        <option value="q4_0">q4_0</option>
+                        <option value="q5_0">q5_0</option>
+                        <option value="q5_1">q5_1</option>
+                    </select>
+                </label>
+                <label>缓存类型 V <span class="hint">(-ctv)</span>
+                    <select @bind="Config.CacheTypeV">
+                        <option value="f16">f16</option>
+                        <option value="q8_0">q8_0（推荐省显存）</option>
+                        <option value="q4_0">q4_0</option>
+                        <option value="q5_0">q5_0</option>
+                        <option value="q5_1">q5_1</option>
+                    </select>
+                </label>
+            </div>
+        }
+    </div>
+
+    <div class="config-section">
+        <div class="section-title" @onclick="() => ToggleSection(3)">
+            <span>💾 内存</span>
+            <span class="section-arrow">@(SectionsOpen[3] ? "▾" : "▸")</span>
+        </div>
+        @if (SectionsOpen[3])
+        {
+            <div class="section-body">
+                <label class="checkbox-label">
+                    <input type="checkbox" @bind="Config.Mlock" /> 锁定内存 (--mlock)
+                </label>
+                <label class="checkbox-label">
+                    <input type="checkbox" @bind="Config.NoMmap" /> 禁用 mmap (--no-mmap)
+                </label>
+            </div>
+        }
+    </div>
+
+    <div class="config-section">
+        <div class="section-title" @onclick="() => ToggleSection(4)">
+            <span>🌐 服务器</span>
+            <span class="section-arrow">@(SectionsOpen[4] ? "▾" : "▸")</span>
+        </div>
+        @if (SectionsOpen[4])
+        {
+            <div class="section-body">
+                <label>端口
+                    <input type="number" min="1024" max="65535" @bind="Config.Port" />
+                </label>
+                <label>并行槽位 <span class="hint">(--parallel)</span>
+                    <input type="number" min="1" max="8" @bind="Config.Parallel" />
+                </label>
+                <label>温度 <span class="hint">(--temp)</span>
+                    <input type="range" min="0" max="2" step="0.05" @bind="Config.Temperature" />
+                    <span class="range-val">@Config.Temperature.ToString("F2")</span>
+                </label>
+            </div>
+        }
+    </div>
+
+    <div class="config-section">
+        <div class="section-title" @onclick="() => ToggleSection(5)">
+            <span>🚀 MTP / 投机解码</span>
+            <span class="section-arrow">@(SectionsOpen[5] ? "▾" : "▸")</span>
+        </div>
+        @if (SectionsOpen[5])
+        {
+            <div class="section-body">
+                <label class="checkbox-label">
+                    <input type="checkbox" @bind="Config.SpeculativeEnabled" /> 启用投机解码
+                </label>
+                @if (Config.SpeculativeEnabled)
+                {
+                    <label>草稿模型路径
+                        <input type="text" @bind="Config.DraftModelPath" placeholder="D:\models\...\draft.gguf" />
+                    </label>
+                    <label>草稿 GPU 层数 <span class="hint">(-ngld)</span>
+                        <input type="range" min="0" max="99" @bind="Config.DraftGpuLayers" />
+                        <span class="range-val">@Config.DraftGpuLayers</span>
+                    </label>
+                    <label>草稿线程 <span class="hint">(-td)</span>
+                        <input type="number" min="1" max="28" @bind="Config.DraftThreads" />
+                    </label>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public ServerConfig Config { get; set; } = new();
+    [Parameter] public GgufModel? SelectedModel { get; set; }
+
+    private bool[] SectionsOpen = [true, true, false, false, false, false];
+
+    private void ToggleSection(int idx)
+    {
+        SectionsOpen[idx] = !SectionsOpen[idx];
+    }
+}

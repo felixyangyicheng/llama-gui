@@ -1,0 +1,66 @@
+﻿@inherits LayoutComponentBase
+@inject IJSRuntime Js
+
+<div class="app @(_isDark ? "dark" : "")">
+    <nav class="sidebar">
+        <div class="sidebar-header">
+            <span class="logo">🦙</span>
+            <span class="title">llama.cpp</span>
+            <span class="subtitle">A770 · SYCL</span>
+        </div>
+        <div class="nav-links">
+            <NavLink class="nav-item" href="/" Match="NavLinkMatch.All">
+                <span class="nav-icon">📂</span> 模型
+            </NavLink>
+            <NavLink class="nav-item" href="/server">
+                <span class="nav-icon">⚙️</span> 服务器
+            </NavLink>
+            <NavLink class="nav-item" href="/chat">
+                <span class="nav-icon">💬</span> 对话
+            </NavLink>
+        </div>
+        <div class="sidebar-footer">
+            <div class="status-dot @StatusClass"></div>
+            <span class="status-text">@StatusText</span>
+            <button class="theme-toggle" @onclick="ToggleTheme" title="切换主题">
+                @(_isDark ? "☀️" : "🌙")
+            </button>
+        </div>
+    </nav>
+    <main class="content">
+        <div class="content-inner">@Body</div>
+    </main>
+</div>
+
+@code {
+    [Inject] private ElectronBridge Bridge { get; set; } = default!;
+    private string StatusClass { get; set; } = "stopped";
+    private string StatusText { get; set; } = "就绪";
+    private bool _isDark;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _isDark = await Js.InvokeAsync<bool>("eval", "localStorage.getItem('theme') === 'dark'"); } catch { }
+        try
+        {
+            var status = await Bridge.GetServerStatusAsync();
+            UpdateStatus(status.Running);
+        }
+        catch { }
+        try { await Bridge.OnServerLogAsync(_ => { }); } catch { }
+        try { await Bridge.OnServerStoppedAsync(() => InvokeAsync(() => UpdateStatus(false))); } catch { }
+    }
+
+    private async Task ToggleTheme()
+    {
+        _isDark = !_isDark;
+        await Js.InvokeVoidAsync("eval", $"localStorage.setItem('theme','{(_isDark ? "dark" : "light")}')");
+    }
+
+    public void UpdateStatus(bool running)
+    {
+        StatusClass = running ? "running" : "stopped";
+        StatusText = running ? "运行中" : "已停止";
+        StateHasChanged();
+    }
+}

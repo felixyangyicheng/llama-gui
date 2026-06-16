@@ -1,0 +1,32 @@
+# Build outputs
+dist/
+dist-v2/
+publish_output/
+obj/
+bin/
+node_modules/
+
+# .NET
+*.user
+*.suo
+*.cache
+*.vs/
+
+# Electron
+out/
+
+# OS
+.DS_Store
+Thumbs.db
+*.swp
+
+# IDE
+.vscode/
+.idea/
+
+# llama.cpp binaries (downloaded separately)
+../b9670-sycl/
+
+# Large model files
+*.gguf
+*.bin

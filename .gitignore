@@ -1,0 +1,19 @@
+# llama.cpp binaries (downloaded by setup.bat)
+b9670-sycl/
+
+# Build outputs
+dist/
+dist-v2/
+llama-gui-electron/publish_output/
+llama-gui-electron/obj/
+llama-gui-electron/bin/
+llama-gui-electron/node_modules/
+
+# Legacy
+llama-gui/
+llama.cpp-source/
+
+# OS
+.DS_Store
+Thumbs.db
+*.swp

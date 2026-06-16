@@ -1,0 +1,66 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>llama.cpp GUI</title>
+    <base href="./" />
+    <link href="css/app.css" rel="stylesheet" />
+    <style>
+        .loading-screen {
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            height: 100vh; gap: 20px;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            color: #4c4f69; background: #eff1f5;
+        }
+        .loading-logo { font-size: 48px; }
+        .loading-title { font-size: 18px; font-weight: 600; }
+        .loading-subtitle { font-size: 13px; color: #9ca0b0; }
+        .progress-bar-outer {
+            width: 280px; height: 6px;
+            background: #ccd0da; border-radius: 3px; overflow: hidden;
+        }
+        .progress-bar-inner {
+            height: 100%; width: 0%;
+            background: #1e66f5; border-radius: 3px;
+            transition: width 0.3s ease;
+        }
+        .progress-text { font-size: 12px; color: #6c6f85; }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <div class="loading-screen">
+            <div class="loading-logo">ðŸ¦™</div>
+            <div class="loading-title">llama.cpp GUI</div>
+            <div class="loading-subtitle">Intel Arc A770 &middot; SYCL</div>
+            <div class="progress-bar-outer">
+                <div id="pbar" class="progress-bar-inner"></div>
+            </div>
+            <div id="pmsg" class="progress-text">æ­£åœ¨åˆå§‹åŒ–...</div>
+        </div>
+    </div>
+    <script src="_framework/blazor.webassembly.js"></script>
+    <script>
+        var bar = document.getElementById('pbar');
+        var msg = document.getElementById('pmsg');
+        var steps = [
+            [10, 'ä¸‹è½½è¿è¡Œæ—¶...'],
+            [25, 'åŠ è½½ .NET ç¨‹åºé›†...'],
+            [40, 'ç¼–è¯‘ WebAssembly...'],
+            [60, 'åˆå§‹åŒ– Blazor...'],
+            [80, 'åŠ è½½åº”ç”¨æ¨¡å—...'],
+            [92, 'æ¸²æŸ“ç•Œé¢...'],
+            [99, 'å°±ç»ª'],
+        ];
+        var i = 0;
+        var timer = setInterval(function() {
+            if (i < steps.length) {
+                bar.style.width = steps[i][0] + '%';
+                msg.textContent = steps[i][1];
+                i++;
+            } else { clearInterval(timer); }
+        }, 500);
+    </script>
+</body>
+</html>

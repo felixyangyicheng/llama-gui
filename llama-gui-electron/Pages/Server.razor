@@ -1,0 +1,87 @@
+@page "/server"
+@implements IDisposable
+@inject ElectronBridge Bridge
+@inject NavigationManager NavManager
+
+<div class="page">
+    <div class="page-header">
+        <h2>⚙️ 服务器</h2>
+        <div class="header-controls">
+            <button class="btn btn-success" @onclick="StartDefault" disabled="@IsRunning">▶ 启动</button>
+            <button class="btn btn-danger" @onclick="Stop" disabled="@(!IsRunning)">■ 停止</button>
+        </div>
+    </div>
+
+    <div class="server-status-row">
+        <span class="server-model">GPU 层数: @_lastNgl | 端口: @_lastPort</span>
+    </div>
+
+    <div class="log-box">
+        @foreach (var line in Logs)
+        {
+            <div class="log-line">@line</div>
+        }
+    </div>
+</div>
+
+@code {
+    private bool IsRunning = false;
+    private int _lastNgl = 99;
+    private int _lastPort = 8080;
+    private readonly List<string> Logs = [];
+    private readonly Queue<string> LogQueue = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { await Bridge.OnServerLogAsync(line => { lock (LogQueue) LogQueue.Enqueue(line); }); } catch { }
+        try { await Bridge.OnServerStoppedAsync(() => InvokeAsync(() => IsRunning = false)); } catch { }
+
+        var status = await Bridge.GetServerStatusAsync();
+        IsRunning = status.Running;
+        Logs.AddRange(status.Logs);
+
+        _ = PollLogsAsync();
+    }
+
+    private async Task PollLogsAsync()
+    {
+        while (true)
+        {
+            await Task.Delay(100);
+            List<string> batch = [];
+            lock (LogQueue) { while (LogQueue.TryDequeue(out var line)) batch.Add(line); }
+            if (batch.Count > 0)
+            {
+                Logs.AddRange(batch);
+                if (Logs.Count > 2000) Logs.RemoveRange(0, Logs.Count - 2000);
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+    }
+
+    private async Task StartDefault()
+    {
+        var models = await Bridge.ScanModelsAsync();
+        var first = models.FirstOrDefault();
+        if (first == null) return;
+        var cfg = new ServerConfig
+        {
+            ModelPath = first.FullPath,
+            MmprojPath = first.MmprojPath,
+            GpuLayers = _lastNgl,
+            Port = _lastPort,
+        };
+        _lastNgl = cfg.GpuLayers;
+        _lastPort = cfg.Port;
+        await Bridge.StartServerAsync(cfg);
+        IsRunning = true;
+    }
+
+    private async Task Stop()
+    {
+        await Bridge.StopServerAsync();
+        IsRunning = false;
+    }
+
+    public void Dispose() { }
+}

@@ -1,0 +1,15 @@
+﻿<Router AppAssembly="@typeof(App).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)" />
+    </Found>
+    <NotFound>
+        <PageTitle>Not found</PageTitle>
+        <LayoutView Layout="@typeof(MainLayout)">
+            <div class="page">
+                <h2>404</h2>
+                <p>Page not found.</p>
+                <a href="/">Back to Models</a>
+            </div>
+        </LayoutView>
+    </NotFound>
+</Router>

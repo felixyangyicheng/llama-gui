@@ -1,0 +1,112 @@
+@page "/"
+@inject ElectronBridge Bridge
+@inject NavigationManager NavManager
+
+<div class="models-layout">
+    <div class="models-left">
+        <div class="page-header">
+            <h2>📂 模型列表</h2>
+            <button class="btn" @onclick="Refresh">🔄 刷新</button>
+        </div>
+        <div class="search-bar">
+            <input class="input" style="width:100%" @bind="SearchText" @bind:event="oninput"
+                   placeholder="搜索模型..." />
+            <span class="search-count">@FilteredModels.Count / @(_models?.Count ?? 0)</span>
+        </div>
+
+        @if (_models == null)
+        {
+            <div class="loading">正在扫描模型...</div>
+        }
+        else if (_models.Count == 0)
+        {
+            <div class="empty">D:\models 下没有找到 GGUF 模型</div>
+        }
+        else
+        {
+            <div class="model-list">
+                @foreach (var m in FilteredModels)
+                {
+                    <div class="model-item @(SelectedModel?.FullPath == m.FullPath ? "selected" : "")"
+                         @onclick="() => SelectModel(m)">
+                        <div class="model-info">
+                            <span class="model-name">@m.RelativePath</span>
+                            @if (m.MmprojPath != null) { <span class="model-badge">视觉</span> }
+                            @if (m.Meta != null) { <span class="model-badge arch">@m.Meta.Parameters</span> }
+                        </div>
+                        <div class="model-meta">
+                            <span class="model-vram">🖥 @m.EstimatedVram</span>
+                            <span class="model-size">@m.FileSizeFormatted</span>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+
+        @if (SelectedModel != null)
+        {
+            <div class="model-detail-card">
+                <div class="detail-header">
+                    <strong>@SelectedModel.Name</strong>
+                    <button class="btn btn-sm" @onclick="() => SelectedModel = null">✕</button>
+                </div>
+                <div class="detail-grid">
+                    @if (SelectedModel.Meta != null)
+                    {
+                        <div><span>架构</span><span>@SelectedModel.Meta.Architecture</span></div>
+                        <div><span>参数量</span><span>@SelectedModel.Meta.Parameters</span></div>
+                        <div><span>量化</span><span>@SelectedModel.Meta.Quantization</span></div>
+                        <div><span>层数</span><span>@SelectedModel.Meta.NumLayers</span></div>
+                        <div><span>上下文</span><span>@(SelectedModel.Meta.ContextLength > 0 ? SelectedModel.Meta.ContextLength.ToString("N0") : "未指定")</span></div>
+                        <div><span>注意力头</span><span>@SelectedModel.Meta.HeadCountKv / @SelectedModel.Meta.HeadCount</span></div>
+                    }
+                    <div><span>文件大小</span><span>@SelectedModel.FileSizeFormatted</span></div>
+                    <div><span>预估显存</span><span>@SelectedModel.EstimatedVram</span></div>
+                    <div><span>视觉模型</span><span>@(SelectedModel.MmprojPath != null ? "是" : "否")</span></div>
+                </div>
+                <div class="action-bar" style="margin-top:8px;border:none;box-shadow:none;padding:8px 0">
+                    <button class="btn btn-success" @onclick="StartServer">▶ 启动服务器</button>
+                    <button class="btn btn-primary" @onclick="OpenChat">💬 对话</button>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="models-right">
+        <ModelConfig Config="_config" SelectedModel="SelectedModel" />
+    </div>
+</div>
+
+@code {
+    private List<GgufModel>? _models;
+    private GgufModel? SelectedModel;
+    private ServerConfig _config = new();
+    private string SearchText = "";
+
+    private List<GgufModel> FilteredModels => _models?
+        .Where(m => string.IsNullOrEmpty(SearchText)
+            || m.RelativePath.Contains(SearchText, StringComparison.OrdinalIgnoreCase)
+            || (m.Meta?.Architecture ?? "").Contains(SearchText, StringComparison.OrdinalIgnoreCase))
+        .ToList() ?? [];
+
+    protected override async Task OnInitializedAsync() { await Refresh(); }
+    private async Task Refresh() { _models = await Bridge.ScanModelsAsync(); }
+
+    private void SelectModel(GgufModel m)
+    {
+        SelectedModel = m;
+        _config.ModelPath = m.FullPath;
+        _config.MmprojPath = m.MmprojPath;
+        var (ngl, ctx, ck, cv) = ConfigSuggester.Suggest(m);
+        _config.GpuLayers = ngl; _config.CtxSize = ctx;
+        _config.CacheTypeK = ck; _config.CacheTypeV = cv;
+    }
+
+    private async Task StartServer()
+    {
+        if (SelectedModel == null) return;
+        await Bridge.StartServerAsync(_config);
+        NavManager.NavigateTo("/server");
+    }
+    private void OpenChat() { NavManager.NavigateTo("/chat"); }
+}

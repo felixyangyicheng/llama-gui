@@ -1,0 +1,208 @@
+@page "/chat"
+@implements IDisposable
+@inject ElectronBridge Bridge
+@inject IJSRuntime Js
+
+<div class="page">
+    <div class="page-header">
+        <h2>💬 对话</h2>
+        <div class="header-controls">
+            <select class="input sm" style="width:auto;min-width:120px" @bind="_currentSessionId" @bind:after="SwitchSession">
+                @foreach (var s in _sessions)
+                {
+                    <option value="@s.Id">@s.Name</option>
+                }
+            </select>
+            <button class="btn btn-sm" @onclick="NewSession">＋新对话</button>
+            <button class="btn btn-sm btn-danger" @onclick="StopGenerate" disabled="@(!IsStreaming)">⏹ 停止</button>
+            <button class="btn btn-sm" @onclick="ClearChat">清空</button>
+        </div>
+    </div>
+
+    <div class="chat-box" @ref="ChatContainer">
+        @foreach (var msg in CurrentMessages)
+        {
+            <div class="chat-msg @(msg.Role)">
+                <div class="msg-role">@(msg.Role == "user" ? "你" : msg.Role == "system" ? "系统" : "AI")</div>
+                <div class="msg-content">@msg.Content</div>
+                @if (msg.Role == "assistant" && !string.IsNullOrEmpty(msg.Content) && msg.Content != "[已停止]")
+                {
+                    <div class="msg-meta">
+                        <button class="btn btn-sm" @onclick="() => CopyText(msg.Content)">📋</button>
+                    </div>
+                }
+            </div>
+        }
+        @if (IsStreaming)
+        {
+            <div class="chat-msg assistant streaming">
+                <div class="msg-role">AI <span class="tok-speed">@_tokPerSec F0 tok/s</span></div>
+                <div class="msg-content">@StreamingText</div>
+            </div>
+        }
+    </div>
+
+    <div class="chat-input-bar">
+        <input class="input chat-input" @bind="InputText"
+               @onkeydown="HandleKeyDown"
+               placeholder="输入消息，Enter 发送..."
+               disabled="@(!IsServerRunning || IsStreaming)" />
+        <button class="btn btn-primary" @onclick="Send"
+                disabled="@(!IsServerRunning || IsStreaming || string.IsNullOrWhiteSpace(InputText))">
+            发送
+        </button>
+    </div>
+</div>
+
+@code {
+    private record ChatSession(string Id, string Name, List<ChatMessage> Messages);
+    private List<ChatSession> _sessions = [new("default", "对话 1", [new() { Role = "system", Content = "你是一个有用的助手。" }])];
+    private string _currentSessionId = "default";
+    private CancellationTokenSource? _cts;
+    private string InputText = "";
+    private string StreamingText = "";
+    private bool IsStreaming;
+    private bool IsServerRunning;
+    private double _tokPerSec;
+    private DateTime _streamStart;
+    private int _tokCount;
+    private ElementReference ChatContainer;
+
+    private List<ChatMessage> CurrentMessages => _sessions.Find(s => s.Id == _currentSessionId)?.Messages ?? _sessions[0].Messages;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var status = await Bridge.GetServerStatusAsync();
+        IsServerRunning = status.Running;
+        try { await Bridge.OnServerStoppedAsync(() => InvokeAsync(() => IsServerRunning = false)); } catch { }
+        LoadSessions();
+    }
+
+    private void LoadSessions()
+    {
+        // TODO: localStorage persistence
+    }
+
+    private void NewSession()
+    {
+        var s = new ChatSession(Guid.NewGuid().ToString()[..8], $"对话 {_sessions.Count + 1}",
+            [new() { Role = "system", Content = "你是一个有用的助手。" }]);
+        _sessions.Add(s);
+        _currentSessionId = s.Id;
+    }
+
+    private void SwitchSession()
+    {
+        StateHasChanged();
+    }
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !e.ShiftKey) await Send();
+    }
+
+    private void StopGenerate()
+    {
+        _cts?.Cancel();
+    }
+
+    private async Task Send()
+    {
+        var text = InputText.Trim();
+        if (string.IsNullOrEmpty(text) || IsStreaming || !IsServerRunning) return;
+
+        InputText = "";
+        CurrentMessages.Add(new ChatMessage { Role = "user", Content = text });
+        IsStreaming = true; StreamingText = ""; _tokCount = 0; _streamStart = DateTime.UtcNow;
+        StateHasChanged();
+
+        try
+        {
+            _cts = new CancellationTokenSource();
+            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+            var body = new
+            {
+                messages = CurrentMessages.Skip(1).Select(m => new { role = m.Role, content = m.Content }),
+                max_tokens = 512, temperature = 0.7f, top_p = 0.9f, top_k = 40, stream = true,
+            };
+            var json = System.Text.Json.JsonSerializer.Serialize(body);
+            var content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+
+            using var response = await http.PostAsync("http://localhost:8080/v1/chat/completions", content, _cts.Token);
+            response.EnsureSuccessStatusCode();
+
+            var fullResponse = new System.Text.StringBuilder();
+            var buffer = new byte[4096];
+            var lineBuffer = new System.Text.StringBuilder();
+            using var stream = await response.Content.ReadAsStreamAsync(_cts.Token);
+
+            while (true)
+            {
+                _cts.Token.ThrowIfCancellationRequested();
+                var bytesRead = await stream.ReadAsync(buffer, 0, buffer.Length, _cts.Token);
+                if (bytesRead == 0) break;
+
+                var chunk = System.Text.Encoding.UTF8.GetString(buffer, 0, bytesRead);
+                for (int i = 0; i < chunk.Length; i++)
+                {
+                    char c = chunk[i];
+                    if (c == '\n')
+                    {
+                        var line = lineBuffer.ToString(); lineBuffer.Clear();
+                        if (line.StartsWith("data: "))
+                        {
+                            var data = line[6..];
+                            if (data == "[DONE]") goto done;
+                            try
+                            {
+                                using var doc = System.Text.Json.JsonDocument.Parse(data);
+                                var delta = doc.RootElement.GetProperty("choices")[0].GetProperty("delta");
+                                var token = delta.TryGetProperty("content", out var ct) && ct.ValueKind == System.Text.Json.JsonValueKind.String ? ct.GetString()
+                                    : delta.TryGetProperty("reasoning_content", out var rc) && rc.ValueKind == System.Text.Json.JsonValueKind.String ? rc.GetString()
+                                    : null;
+                                if (token != null)
+                                {
+                                    fullResponse.Append(token); _tokCount++;
+                                    StreamingText = fullResponse.ToString();
+                                    var elapsed = (DateTime.UtcNow - _streamStart).TotalSeconds;
+                                    _tokPerSec = elapsed > 0 ? _tokCount / elapsed : 0;
+                                    StateHasChanged();
+                                }
+                            }
+                            catch { }
+                        }
+                    }
+                    else { lineBuffer.Append(c); }
+                }
+            }
+        done:
+            CurrentMessages.Add(new ChatMessage { Role = "assistant", Content = fullResponse.ToString() });
+        }
+        catch (OperationCanceledException)
+        {
+            CurrentMessages.Add(new ChatMessage { Role = "assistant", Content = "[已停止]" });
+        }
+        catch (Exception ex)
+        {
+            CurrentMessages.Add(new ChatMessage { Role = "assistant", Content = $"[错误: {ex.Message}]" });
+        }
+        finally
+        {
+            IsStreaming = false; StreamingText = ""; _cts?.Dispose(); _cts = null;
+            StateHasChanged();
+        }
+    }
+
+    private void ClearChat()
+    {
+        CurrentMessages.Clear();
+        CurrentMessages.Add(new ChatMessage { Role = "system", Content = "你是一个有用的助手。" });
+    }
+
+    private async Task CopyText(string text)
+    {
+        await Js.InvokeVoidAsync("navigator.clipboard.writeText", text);
+    }
+
+    public void Dispose() { _cts?.Dispose(); }
+}
